@@ -2,7 +2,7 @@ name: OCI Mumbai A1 Launcher
 
 on:
   schedule:
-    - cron: '*/10 * * * *' # Runs every 10 minutes (144 checks / 24 hours)
+    - cron: '*/10 * * * *' # Runs every 10 minutes
   workflow_dispatch: # Lets you trigger a test run manually anytime
 
 jobs:
@@ -16,6 +16,9 @@ jobs:
       BOOT_VOL_ID: "ocid1.bootvolume.oc1.ap-mumbai-1.abrg6ljrdqaurww6xvl3n2sxge6wvhsrvyxobgebmwssuyjlgeniiifjdciq"
 
     steps:
+      - name: Install OCI CLI
+        run: pip install --quiet oci-cli
+
       - name: Configure OCI CLI
         run: |
           mkdir -p ~/.oci
