@@ -1,0 +1,64 @@
+name: OCI Mumbai A1 Launcher
+
+on:
+  schedule:
+    - cron: '*/10 * * * *' # Runs every 10 minutes (144 checks / 24 hours)
+  workflow_dispatch: # Lets you trigger a test run manually anytime
+
+jobs:
+  launch-a1:
+    runs-on: ubuntu-latest
+    env:
+      OCI_TENANCY: "ocid1.tenancy.oc1..aaaaaaaa73k6i42ol5kg7tnzvlyp2eac5gal72nmz63weod2trvwdvhayp5a"
+      OCI_REGION: "ap-mumbai-1"
+      OCI_AD: "OlLV:AP-MUMBAI-1-AD-1"
+      OCI_SUBNET: "ocid1.subnet.oc1.ap-mumbai-1.aaaaaaaam73kkzrtgyxsxfi7jlxjq6sdfxdy7pbtm7uqrelt3c2nblb6qgtq"
+      BOOT_VOL_ID: "ocid1.bootvolume.oc1.ap-mumbai-1.abrg6ljrdqaurww6xvl3n2sxge6wvhsrvyxobgebmwssuyjlgeniiifjdciq"
+
+    steps:
+      - name: Configure OCI CLI
+        run: |
+          mkdir -p ~/.oci
+          echo "${{ secrets.OCI_KEY_CONTENT }}" > ~/.oci/oci_api_key.pem
+          chmod 600 ~/.oci/oci_api_key.pem
+          cat <<EOF > ~/.oci/config
+          [DEFAULT]
+          user=${{ secrets.OCI_USER_OCID }}
+          fingerprint=${{ secrets.OCI_FINGERPRINT }}
+          tenancy=$OCI_TENANCY
+          region=$OCI_REGION
+          key_file=~/.oci/oci_api_key.pem
+          EOF
+          chmod 600 ~/.oci/config
+
+      - name: Check if AndroidStudioPC is already active
+        id: check
+        run: |
+          EXISTING=$(oci compute instance list \
+            --compartment-id "$OCI_TENANCY" \
+            --query "data[?\"lifecycle-state\"=='RUNNING' || \"lifecycle-state\"=='PROVISIONING'].id | [0]" \
+            --raw-output)
+          if [[ "$EXISTING" == ocid1.instance.* ]]; then
+            echo "Instance already active: $EXISTING"
+            echo "active=true" >> $GITHUB_OUTPUT
+          else
+            echo "active=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Launch VM.Standard.A1.Flex (2 OCPU / 12 GB)
+        if: steps.check.outputs.active == 'false'
+        continue-on-error: true
+        run: |
+          A1_ID=$(oci compute instance launch \
+            --no-retry \
+            --availability-domain "$OCI_AD" \
+            --compartment-id "$OCI_TENANCY" \
+            --shape "VM.Standard.A1.Flex" \
+            --shape-config '{"ocpus": 2, "memoryInGBs": 12}' \
+            --source-boot-volume-id "$BOOT_VOL_ID" \
+            --subnet-id "$OCI_SUBNET" \
+            --assign-public-ip true \
+            --display-name "AndroidStudioPC" \
+            --query "data.id" \
+            --raw-output)
+          echo "SUCCESS! Launched AndroidStudioPC: $A1_ID"
